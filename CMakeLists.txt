@@ -44,6 +44,13 @@
 # cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx
 # cmake --build . [--verbose]
 # cmake --install .
+#
+# Basic instructions for out-of-source build on Linux (gcc or clang)
+# ------------------------------------------------------------------
+# mkdir build && cd build
+# cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/lua-5.5
+# cmake --build . [--verbose]
+# cmake --install .
 
 # ------------------------------------------------------------------------------
 # General definitions
@@ -65,10 +72,14 @@ project(lua
 )
 
 # ------------------------------------------------------------------------------
-# Installation prefix directory - defaults to C:\Apps\lua-X.Y.Z
+# Installation prefix directory - defaults to C:\Apps\lua-X.Y.Z on Windows
+# and /opt/lua-X.Y.Z on Linux. The installed tree is relocatable on both.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
   if(WIN32)
     set(CMAKE_INSTALL_PREFIX "C:/Apps/lua-${LUA_VERSION}" CACHE STRING
+      "Installation Prefix" FORCE)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(CMAKE_INSTALL_PREFIX "/opt/lua-${LUA_VERSION}" CACHE STRING
       "Installation Prefix" FORCE)
   else()
     message(FATAL_ERROR "Not yet implemented.")
@@ -92,6 +103,9 @@ string(TOUPPER ${CMAKE_BUILD_TYPE} CMAKE_BUILD_TYPE_UC)
 
 # ------------------------------------------------------------------------------
 # Setup GNU-alike installatin directories
+# The OneLuaPro tree always uses 'lib' (never 'lib64' or a multiarch folder),
+# because lua finds its C modules in '<bin>/../lib/lua/5.5' (see luaconf.h)
+set(CMAKE_INSTALL_LIBDIR "lib" CACHE PATH "Object code libraries (lib)")
 include (GNUInstallDirs)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR})
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR})
@@ -114,6 +128,8 @@ set(INSTALL_CMAKEDIR
 # Lua-specific installation dirs
 set(INSTALL_TOP_CDIR
   ${INSTALL_LIBDIR}/lua/${LUA_VERSION_MAJOR}.${LUA_VERSION_MINOR})
+set(INSTALL_TOP_LDIR
+  ${CMAKE_INSTALL_DATAROOTDIR}/lua/${LUA_VERSION_MAJOR}.${LUA_VERSION_MINOR})
 
 # ------------------------------------------------------------------------------
 # Report to user

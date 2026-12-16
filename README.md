@@ -3,6 +3,7 @@ Almost unaltered [Lua](http://www.lua.org/) source code and documentation with [
 
 - Visual Studio 17 2022, Win32
 - Visual Studio 17 2022, x64
+- Unix Makefiles with gcc or clang, Linux x86_64
 
 **Notice:** Present `Makefiles` originate from Lua source code archive and are not used within the context of CMake-based build.
 
@@ -63,6 +64,39 @@ Lua 5.5
 >
 C:\Users\John Doe>
 ```
+
+## Building and Installing Lua on Linux
+
+The Linux build uses gcc or clang and needs nothing beyond the C library (`libc`, `libm`). Linux support is a first step towards a Linux port of OneLuaPro.
+
+```bash
+git clone https://github.com/OneLuaPro/lua.git
+cd lua
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/lua-5.5
+cmake --build build
+cmake --install build
+```
+
+Default installation directory is `/opt/lua-<VERSION>`. The tree has the same layout as on Windows:
+
+- `bin`: `lua` and `luac`; the Lua core is linked into `lua`, which exports the Lua API to C modules (`-Wl,-E`), so there is no `liblua.so`,
+- `include`: Public header files,
+- `lib/lua/5.5`: C modules (`*.so`),
+- `share/lua/5.5`: Lua modules,
+- `share`: documentation, man-pages, CMake configuration.
+
+The tree is relocatable. As on Windows, `!` in `package.path` and `package.cpath` stands for the directory of the running interpreter (found through `/proc/self/exe`), and the default paths are `!/../share/lua/5.5` and `!/../lib/lua/5.5`. So the tree can be moved or copied anywhere (e.g. `/opt/OneLuaPro`) and works without `LUA_PATH` or `LUA_CPATH`. If `/proc` is not available, the paths fall back to the stock `/usr/local` ones.
+
+C modules find the headers through the same CMake package as on Windows. On Linux, the target `liblua` only carries the include directory, since the symbols come from the interpreter:
+
+```cmake
+find_package(liblua CONFIG REQUIRED HINTS ${LUA_HINTS})
+add_library(mymodule MODULE mymodule.c)
+set_target_properties(mymodule PROPERTIES PREFIX "")
+target_link_libraries(mymodule PRIVATE liblua)
+```
+
+`wlua` and the folder `lib/3rdparty` are Windows only.
 
 ## Extras
 

@@ -829,11 +829,12 @@ static void olpSetupWindows (void) {
 
       /* PORTABLE CA BUNDLE RESOLUTION FOR OneLuaPro:
        * The bundle is resolved relative to the executable: '/bin/../etc/ssl/cert.pem'.
-       * - SSL_CERT_FILE overrides LibreSSL's hardcoded absolute paths.
-       * - CURL_CA_INFO is read by the azure extension for its libcurl transport.
-       * Values set by the user win. _wputenv_s keeps the change local to
-       * this process and its children. It must happen before any module is
-       * loaded, as DLLs with a static CRT copy the environment at load time. */
+       * Only CURL_CA_INFO is set: the azure extension reads it for its
+       * libcurl transport. SSL_CERT_FILE is not set, as neither LibreSSL
+       * nor libcurl read it. Values set by the user win. _wputenv_s keeps
+       * the change local to this process and its children. It must happen
+       * before any module is loaded, as DLLs with a static CRT copy the
+       * environment at load time. */
       wchar_t certPath[OLP_MAX_PATH];
       int certLen = _snwprintf(certPath, OLP_MAX_PATH,
 			       L"%s\\..\\etc\\ssl\\cert.pem", exePath);

@@ -26,7 +26,12 @@
 # ------------------------------------------------------------------------------
 
 # ------------------------------------------------------------------------------
-# Create the static Lua core library
+# 1. Create the Lua core library
+#    Windows: shared lua.dll in lib/lua/5.5 with import library liblua.lib.
+#    Linux: the core is linked into the interpreter, which exports its symbols
+#    (-Wl,-E) for the C modules, as in the lua.org makefile. 'liblua' is then
+#    an interface target that only carries the include directory, so that
+#    find_package(liblua CONFIG) works the same on both systems.
 add_library(lib${PROJECT_NAME}_objects OBJECT)
 target_sources(lib${PROJECT_NAME}_objects
   PRIVATE lapi.c lctype.c lfunc.c lmathlib.c loslib.c ltable.c lundump.c
@@ -37,51 +42,76 @@ target_sources(lib${PROJECT_NAME}_objects
   ldo.h llex.h lopcodes.h lstate.h  lvm.h lcode.h lfunc.h llimits.h lopnames.h
   lstring.h lzio.h lctype.h lgc.h lmem.h lparser.h ltable.h 
 )
-target_compile_definitions(lib${PROJECT_NAME}_objects PRIVATE LUA_BUILD_AS_DLL)
-add_library(lib${PROJECT_NAME} SHARED $<TARGET_OBJECTS:lib${PROJECT_NAME}_objects>)
-target_sources(lib${PROJECT_NAME}
-  PUBLIC FILE_SET HEADERS
-  FILES lua.h luaconf.h lualib.h lauxlib.h lua.hpp
-)
-target_compile_definitions(lib${PROJECT_NAME} PUBLIC LUA_BUILD_AS_DLL)
-set_target_properties(lib${PROJECT_NAME} PROPERTIES
-  WINDOWS_EXPORT_ALL_SYMBOLS TRUE	# export everything
-  OUTPUT_NAME "lua"			# DLL-name: lua.dll
-  PREFIX ""				# No prefix for DLL-name
-  IMPORT_PREFIX "lib"			# Import-lib-name: liblua.lib
-)
-# Fix the output directory for the import library (.lib) during build
-set_target_properties(lib${PROJECT_NAME} PROPERTIES
-  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
-  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-)
-target_include_directories(lib${PROJECT_NAME}
-  PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
-  "$<INSTALL_INTERFACE:${INSTALL_INCLUDEDIR}>"
-)
+if(WIN32)
+  target_compile_definitions(lib${PROJECT_NAME}_objects PRIVATE LUA_BUILD_AS_DLL)
+  add_library(lib${PROJECT_NAME} SHARED $<TARGET_OBJECTS:lib${PROJECT_NAME}_objects>)
+  target_sources(lib${PROJECT_NAME}
+    PUBLIC FILE_SET HEADERS
+    FILES lua.h luaconf.h lualib.h lauxlib.h lua.hpp
+  )
+  target_compile_definitions(lib${PROJECT_NAME} PUBLIC LUA_BUILD_AS_DLL)
+  set_target_properties(lib${PROJECT_NAME} PROPERTIES
+    WINDOWS_EXPORT_ALL_SYMBOLS TRUE	# export everything
+    OUTPUT_NAME "lua"			# DLL-name: lua.dll
+    PREFIX ""				# No prefix for DLL-name
+    IMPORT_PREFIX "lib"			# Import-lib-name: liblua.lib
+  )
+  # Fix the output directory for the import library (.lib) during build
+  set_target_properties(lib${PROJECT_NAME} PROPERTIES
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+  )
+  target_include_directories(lib${PROJECT_NAME}
+    PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+    "$<INSTALL_INTERFACE:${INSTALL_INCLUDEDIR}>"
+  )
+else()
+  # Linux: POSIX features, dlopen and paths relative to the interpreter
+  # (see luaconf.h and setprogdir in loadlib.c)
+  target_compile_definitions(lib${PROJECT_NAME}_objects PRIVATE LUA_USE_LINUX)
+  add_library(lib${PROJECT_NAME} INTERFACE)
+  target_sources(lib${PROJECT_NAME}
+    INTERFACE FILE_SET HEADERS
+    FILES lua.h luaconf.h lualib.h lauxlib.h lua.hpp
+  )
+  target_include_directories(lib${PROJECT_NAME}
+    INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+    "$<INSTALL_INTERFACE:${INSTALL_INCLUDEDIR}>"
+  )
+endif()
 
 # ------------------------------------------------------------------------------
 # 2. Create the executables (Console and GUI versions). wlua prevents the
-#    annoying CMD-Window in the background
-add_executable(lua lua.c
-  ${PROJECT_SOURCE_DIR}/logo/lua-logo-olp-dist.rc
-  ${PROJECT_SOURCE_DIR}/logo/lua-olp.manifest
-)
+#    annoying CMD-Window in the background (Windows only)
+if(WIN32)
+  set(OLP_EXE_RESOURCES
+    ${PROJECT_SOURCE_DIR}/logo/lua-logo-olp-dist.rc
+    ${PROJECT_SOURCE_DIR}/logo/lua-olp.manifest
+  )
+endif()
 add_executable(luac luac.c
   $<TARGET_OBJECTS:lib${PROJECT_NAME}_objects>
-  ${PROJECT_SOURCE_DIR}/logo/lua-logo-olp-dist.rc
-  ${PROJECT_SOURCE_DIR}/logo/lua-olp.manifest
+  ${OLP_EXE_RESOURCES}
 )
-add_executable(wlua lua.c
-  ${PROJECT_SOURCE_DIR}/logo/lua-logo-olp-dist.rc
-  ${PROJECT_SOURCE_DIR}/logo/lua-olp.manifest
-)
-# Link all executables against the static core
-target_link_libraries(lua PRIVATE lib${PROJECT_NAME})	# depends on lua.dll
 target_link_libraries(luac PRIVATE)			# statically built
-target_link_libraries(wlua PRIVATE lib${PROJECT_NAME})	# depends on lua.dll
+if(WIN32)
+  add_executable(lua lua.c ${OLP_EXE_RESOURCES})
+  add_executable(wlua lua.c ${OLP_EXE_RESOURCES})
+  target_link_libraries(lua PRIVATE lib${PROJECT_NAME})	# depends on lua.dll
+  target_link_libraries(wlua PRIVATE lib${PROJECT_NAME})	# depends on lua.dll
+else()
+  # Linux: the core is part of the interpreter (no liblua.so), -Wl,-E exports
+  # the Lua API to the C modules loaded with dlopen
+  add_executable(lua lua.c $<TARGET_OBJECTS:lib${PROJECT_NAME}_objects>)
+  target_compile_definitions(lua PRIVATE LUA_USE_LINUX)
+  target_link_libraries(lua PRIVATE lib${PROJECT_NAME} m ${CMAKE_DL_LIBS})
+  target_link_options(lua PRIVATE "LINKER:-E")
+  target_compile_definitions(luac PRIVATE LUA_USE_LINUX)
+  target_link_libraries(luac PRIVATE m)
+endif()
 if(WIN32)
   # Delay load of lua.dll, such that SetDllDirectoryW in lua.c has time to run
   # and use the modified DLL search order (LOAD_WITH_ALTERED_SEARCH_PATH). The
@@ -119,11 +149,18 @@ install(
   ARCHIVE DESTINATION ${INSTALL_LIBDIR} COMPONENT lib
   FILE_SET HEADERS DESTINATION ${INSTALL_INCLUDEDIR} COMPONENT dev
 )
-# Install both interpreters
-install(
-  TARGETS lua wlua
-  RUNTIME DESTINATION ${INSTALL_BINDIR} COMPONENT bin
-)
+# Install both interpreters (only lua on Linux)
+if(WIN32)
+  install(
+    TARGETS lua wlua
+    RUNTIME DESTINATION ${INSTALL_BINDIR} COMPONENT bin
+  )
+else()
+  install(
+    TARGETS lua
+    RUNTIME DESTINATION ${INSTALL_BINDIR} COMPONENT bin
+  )
+endif()
 # Install compiler
 install(
   TARGETS luac
@@ -135,15 +172,30 @@ install(
   FILE lib${PROJECT_NAME}Targets.cmake
   DESTINATION ${INSTALL_CMAKEDIR}
 )
-# Folder for user-supplied third-party runtime DLLs (e.g. Oracle Instant
-# Client). It is put in front of PATH by lua.exe at startup (see lua.c).
-# The README makes sure the folder exists and tells the user what it is for.
-install(
-  FILES ${PROJECT_SOURCE_DIR}/cmake/README-3rdparty.txt
-  DESTINATION ${INSTALL_LIBDIR}/3rdparty
-  RENAME README.txt
-  COMPONENT bin
-)
+if(WIN32)
+  # Folder for user-supplied third-party runtime DLLs (e.g. Oracle Instant
+  # Client). It is put in front of PATH by lua.exe at startup (see lua.c).
+  # The README makes sure the folder exists and tells the user what it is for.
+  install(
+    FILES ${PROJECT_SOURCE_DIR}/cmake/README-3rdparty.txt
+    DESTINATION ${INSTALL_LIBDIR}/3rdparty
+    RENAME README.txt
+    COMPONENT bin
+  )
+else()
+  # Linux: create the module folders searched by default (see luaconf.h),
+  # C modules in lib/lua/5.5, Lua modules in share/lua/5.5
+  install(
+    DIRECTORY
+    DESTINATION ${INSTALL_TOP_CDIR}
+    COMPONENT bin
+  )
+  install(
+    DIRECTORY
+    DESTINATION ${INSTALL_TOP_LDIR}
+    COMPONENT bin
+  )
+endif()
 
 # ------------------------------------------------------------------------------
 # Create and install CMake configuration files for lua

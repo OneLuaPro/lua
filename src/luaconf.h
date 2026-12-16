@@ -241,7 +241,18 @@
 
 #else			/* }{ */
 
+#if defined(LUA_USE_LINUX)
+/*
+** OneLuaPro: in Linux, as in Windows, any exclamation mark ('!') in the
+** path is replaced by the path of the directory of the executable file
+** of the current process (see 'setprogdir' in loadlib.c). So
+** '<prefix>/bin/lua' finds its modules in '<prefix>/lib/lua/5.5' and
+** '<prefix>/share/lua/5.5' wherever the tree is placed.
+*/
+#define LUA_ROOT	"!/../"
+#else
 #define LUA_ROOT	"/usr/local/"
+#endif
 #define LUA_LDIR	LUA_ROOT "share/lua/" LUA_VDIR "/"
 #define LUA_CDIR	LUA_ROOT "lib/lua/" LUA_VDIR "/"
 

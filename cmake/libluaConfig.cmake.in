@@ -30,7 +30,9 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/libluaTargets.cmake")
 
-if(TARGET liblua)
+# Windows only: on Linux liblua is an interface target without a library,
+# the Lua API comes from the interpreter (lua is linked with -Wl,-E)
+if(WIN32 AND TARGET liblua)
   set_target_properties(liblua PROPERTIES
     IMPORTED_LOCATION_RELEASE "${PACKAGE_PREFIX_DIR}/lib/liblua.lib"
     IMPORTED_LOCATION "${PACKAGE_PREFIX_DIR}/lib/liblua.lib"

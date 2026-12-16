@@ -235,6 +235,47 @@ static lua_CFunction lsys_sym (lua_State *L, void *lib, const char *sym) {
 #endif				/* } */
 
 
+#if defined(LUA_USE_LINUX)	/* { */
+/*
+** OneLuaPro: Linux counterpart of the Windows 'setprogdir' above, so that
+** the default paths in luaconf.h are relative to the interpreter and the
+** whole tree is relocatable. The executable's path comes from
+** '/proc/self/exe' (symbolic links resolved). Without '/proc' the
+** directory '/usr/local/bin' is used, which gives the stock Lua paths.
+*/
+#include <unistd.h>
+
+#define OLP_EXE_BUFSIZE		4096	/* PATH_MAX on Linux */
+#define OLP_EXE_FALLBACK	"/usr/local/bin"
+
+#undef setprogdir
+
+/*
+** Replace in the path (on the top of the stack) any occurrence
+** of LUA_EXEC_DIR with the executable's directory.
+*/
+static void setprogdir (lua_State *L) {
+  char buff[OLP_EXE_BUFSIZE];
+  const char *dir = OLP_EXE_FALLBACK;
+  ssize_t n = readlink("/proc/self/exe", buff, sizeof(buff));
+  if (n > 0 && (size_t)n < sizeof(buff)) {  /* not truncated? */
+    char *lb;
+    buff[n] = '\0';  /* readlink does not terminate the string */
+    lb = strrchr(buff, '/');
+    if (lb != NULL) {
+      if (lb == buff)  /* executable in the root directory? */
+        lb++;  /* keep the '/' */
+      *lb = '\0';  /* cut name on the last '/' to get the path */
+      dir = buff;
+    }
+  }
+  luaL_gsub(L, lua_tostring(L, -1), LUA_EXEC_DIR, dir);
+  lua_remove(L, -2);  /* remove original string */
+}
+
+#endif				/* } */
+
+
 /*
 ** {==================================================================
 ** Set Paths
