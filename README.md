@@ -48,6 +48,8 @@ The default installation path can be overwritten by using `CMAKE_INSTALL_PREFIX`
 cmake .. -G "Visual Studio 17 2022" -A x64 -DCMAKE_INSTALL_PREFIX="C:\Foo\Bar"
 ```
 
+By default, CMake links the C runtime as a DLL. With `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` it is linked statically, as in the OneLuaPro distribution. Then `lua.dll` additionally exports `olp_fileno`, `olp_locking`, `olp_setmode` and `olp_errno`, so that C modules such as LuaFileSystem can work with files opened by Lua. The reason is explained in `src/CMakeLists.txt`.
+
 Finally add the path to Lua to Windows search path for executables. 
 
 ```cmd

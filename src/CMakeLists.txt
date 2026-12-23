@@ -56,6 +56,23 @@ if(WIN32)
     PREFIX ""				# No prefix for DLL-name
     IMPORT_PREFIX "lib"			# Import-lib-name: liblua.lib
   )
+  # OneLuaPro only: with the static C runtime (/MT), lua.dll and every C module
+  # have their own copy of the runtime, each with its own table of open files.
+  # A file opened by Lua is valid only for the runtime inside lua.dll. Modules
+  # that need more than the Lua API for such a file (lfs: lock, unlock, setmode)
+  # have to call the functions of this runtime, so lua.dll exports them, under
+  # names of its own. This is not necessary with the runtime as a DLL (/MD, the
+  # default of CMake), because all modules share it then. Background: "Potential
+  # errors passing CRT objects across DLL boundaries" on learn.microsoft.com.
+  if(MSVC AND CMAKE_MSVC_RUNTIME_LIBRARY
+      AND NOT CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
+    target_link_options(lib${PROJECT_NAME} PRIVATE
+      "LINKER:/EXPORT:olp_fileno=_fileno"
+      "LINKER:/EXPORT:olp_locking=_locking"
+      "LINKER:/EXPORT:olp_setmode=_setmode"
+      "LINKER:/EXPORT:olp_errno=_errno"
+    )
+  endif()
   # Fix the output directory for the import library (.lib) during build
   set_target_properties(lib${PROJECT_NAME} PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
